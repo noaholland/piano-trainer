@@ -6,7 +6,13 @@ Learn any song on the piano from a MIDI file. You get 3D falling notes, and it l
 
 ![Piano Trainer](screenshot.png)
 
-It opens with Für Elise loaded. Click **Open MIDI**, or drag any `.mid` file onto the page, to learn your own song. Everything runs in your browser and nothing gets uploaded.
+It opens with Für Elise loaded. To learn your own song:
+
+- **From a YouTube link:** click **▶ YouTube link**, paste the link, then press **Listen & transcribe** and share the tab with its audio (Chrome or Edge on a computer). The video plays through once while an AI model ([Spotify's basic-pitch](https://github.com/spotify/basic-pitch-ts)) writes down the notes, right there in your browser. The result is saved, so the next visit loads it instantly. You can also share `?v=<video id>` links.
+- **From an audio file:** MP3, WAV or M4A, with the same transcription.
+- **From a MIDI file:** **Open MIDI**, or drag a `.mid` onto the page. This is the most accurate option.
+
+Everything runs in your browser and nothing gets uploaded. Solo piano and piano covers transcribe well; full band mixes come out messy.
 
 ## What it does
 
@@ -34,6 +40,6 @@ It's a single HTML file with no build step and no dependencies. Download `index.
 
 ## Credits
 
-The Für Elise demo MIDI comes from the [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931) and is in the public domain. Built with an AI coding agent.
+The Für Elise demo MIDI comes from the [Mutopia Project](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931) and is in the public domain. Audio transcription uses [basic-pitch](https://github.com/spotify/basic-pitch-ts) by Spotify (Apache 2.0, vendored in `vendor/basic-pitch`). Built with an AI coding agent.
 
 MIT licence.

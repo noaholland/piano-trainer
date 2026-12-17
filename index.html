@@ -21,12 +21,23 @@ input[type=range]{accent-color:var(--rh)}
 #help b{color:#fff}
 #drop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#0b0d12dd;border:3px dashed var(--rh);font-size:22px;z-index:9}
 #title{font-weight:600;color:#fff;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-a{color:var(--rh)}#help ol{margin:6px 0 0;padding-left:18px}#help li{margin:3px 0}
+a{color:var(--rh)}
+#yt{position:fixed;inset:0;background:#0b0d12f0;display:none;align-items:center;justify-content:center;z-index:8;padding:16px}
+#ytbox{background:var(--panel);border:1px solid #2f3a50;border-radius:14px;padding:16px;width:min(720px,100%);max-height:100%;overflow:auto}
+#ytbox h3{margin:0 0 6px}#ytbox p{color:var(--mut);margin:6px 0}
+#ytbox input[type=text]{width:100%;padding:9px 10px;border-radius:8px;border:1px solid #2f3a50;background:#0f131b;color:var(--txt);font:inherit}
+#player{aspect-ratio:16/9;width:100%;background:#000;border-radius:8px;margin:10px 0;display:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#prog{height:6px;background:#232a39;border-radius:3px;overflow:hidden;margin-top:10px;display:none}#prog div{height:100%;width:0;background:var(--rh)}
+#ytmsg{min-height:1.3em}
+button.big{background:#2b4c6b;border-color:#4fc3f7;font-weight:600}#help ol{margin:6px 0 0;padding-left:18px}#help li{margin:3px 0}
 </style></head><body>
 <div id="wrap">
 <canvas id="c"></canvas>
 <div id="bar">
- <button id="open">📂 Open MIDI</button><input type="file" id="file" accept=".mid,.midi,audio/midi" hidden>
+ <button id="ytb" class="big">▶ YouTube link</button>
+ <button id="open">📂 Open MIDI</button>
+ <button id="dl" title="Download this song as MIDI">⬇ MIDI</button><input type="file" id="file" accept=".mid,.midi,audio/midi" hidden>
  <span id="title"></span>
  <button id="play">▶ Play</button>
  <input id="seek" type="range" min="0" max="130" step="0.01" value="0">
@@ -56,11 +67,25 @@ The glowing brackets above the keys show where each hand needs to sit next.
 <li><b>Wait for me</b> (on by default) stops at every note until you play the right one. Tap <b>🎤 Listen to my piano</b> so it hears your real piano, or plug in a MIDI keyboard (Chrome). Wrong notes flash red and it won't move on.</li>
 <li>The number on each note is the <b>finger</b>: 1 thumb, 2 index, 3 middle, 4 ring, 5 pinky. The hands in the top corners light up the finger you need next.</li>
 <li>Using the mic? Headphones help, otherwise it can hear its own left hand. If it misses notes, raise <b>Mic sensitivity</b>; if it moves on by itself, lower it.</li>
+<li><b>▶ YouTube link</b> turns a video into notes right here in your browser (AI transcription). <b>⬇ MIDI</b> saves the result.</li>
 <li>Space = play/pause · ←/→ = jump 3s · drag the tilt slider to 0 for a flat view.</li>
 </ol>
 <div style="margin-top:6px;color:var(--mut)">Tap anywhere to close. Runs entirely in your browser; nothing is uploaded. <a href="https://github.com/noaholland/piano-trainer" target="_blank">Source on GitHub</a></div>
 </div>
-<div id="drop">Drop a MIDI file to load it</div>
+<div id="drop">Drop a MIDI or audio file to load it</div>
+<div id="yt"><div id="ytbox">
+ <h3>Learn any song from YouTube</h3>
+ <p>Paste a link. Piano covers and solo piano work best; full band songs come out messy.</p>
+ <div class="row"><input type="text" id="yturl" placeholder="https://www.youtube.com/watch?v=..." style="flex:1"><button id="ytload" class="big">Load</button></div>
+ <div id="player"></div>
+ <div class="row" id="ytsteps" style="display:none">
+  <button id="cap" class="big">🎧 Listen &amp; transcribe</button><button id="capstop" disabled>■ Stop &amp; build</button>
+ </div>
+ <p id="ythow" style="display:none">Chrome or Edge on a computer: click <b>Listen</b>, choose <b>This tab</b>, keep <b>Also share tab audio</b> on. The video plays through once while it writes down the notes (stop early to learn just the start). If the video won't embed, open it in another tab and pick that tab instead.</p>
+ <div id="prog"><div></div></div><p id="ytmsg"></p>
+ <p>Or use an audio file (MP3, WAV, M4A): <input type="file" id="afile" accept="audio/*,video/*"></p>
+ <div class="row"><button id="ytclose">Close</button></div>
+</div></div>
 <script>
 const DEMO_B64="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YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQSz5gkEsAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBEPmCQRAAAkEc+YJBHAACQSD6BQJBIAGCQQD5gkEAAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBIPmCQSAAAkEc+YJBHAACQRT6BQJBFAGCQRz5gkEcAAJBIPmCQSAAAkEo+YJBKAACQTD6CIJBMAACQQz5gkEMAAJBNPmCQTQAAkEw+YJBMAACQSj6CIJBKAACQQT5gkEEAAJBMPmCQTAAAkEo+YJBKAACQSD6CIJBIAACQQD5gkEAAAJBKPmCQSgAAkEg+YJBIAACQRz6BQJBHAGCQQD5gkEAAAJBMPmCQTACBQJBMPmCQTAAAkFg+YJBYAIFAkEs+YJBLAACQTD5gkEwAgUCQSz5gkEsAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBEPmCQRAAAkEc+YJBHAACQSD6BQJBIAGCQQD5gkEAAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBIPmCQSAAAkEc+YJBHAACQRT6BQJBFAIMAkEA+AJBDPgCQRj4AkEk+hECQQAAAkEMAAJBJAACQRgAAkEo+AJBFPgCQQT6DAJBKAACQRQAAkEEAAJBJPgCQTD5gkEkAAJBMAACQSj4AkE0+YJBKAACQTQAAkEQ+AJBKPgCQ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";
 let N=[], END=1, SECS=[[0,1]], LO=48, HI=84;
@@ -146,7 +171,9 @@ function autoSections(){ const out=[]; let a=0; const target=Math.max(12,Math.mi
  return out.length?out:[[0,END]]; }
 function loadSong(buf,title){
  let parsed; try{ parsed=parseMidi(buf); }catch(e){ alert('Could not read that file: '+e.message); return; }
- const notes=parsed.notes.filter(n=>n.m>=21&&n.m<=108);
+ loadNotes(parsed.notes, parsed.name||title); }
+function loadNotes(raw,title){
+ const notes=raw.filter(n=>n.m>=21&&n.m<=108).map(n=>({...n}));
  if(!notes.length){ alert('No piano notes found in that file.'); return; }
  const t0=Math.min(...notes.map(n=>n.s)); notes.forEach(n=>{n.s=+(n.s-t0+0.6).toFixed(4); n.d=Math.max(n.d,0.08); n.f=0;});
  assignHands(notes); fingerHand(notes.filter(n=>n.h==='R'),'R'); fingerHand(notes.filter(n=>n.h==='L'),'L');
@@ -154,7 +181,7 @@ function loadSong(buf,title){
  N=notes; END=Math.max(...N.map(n=>n.s+n.d))+0.5; LO=Math.min(...N.map(n=>n.m))-2; HI=Math.max(...N.map(n=>n.m))+2;
  SECS=autoSections();
  const sel=$('sec'); sel.innerHTML=''; SECS.forEach(([a],i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=`${i+1}  (${Math.floor(a/60)}:${String(Math.floor(a%60)).padStart(2,'0')})`; sel.appendChild(o); });
- $('seek').max=END; const t=parsed.name||title; $('title').textContent=t; $('t2').textContent=t; document.title=t+' · Piano Trainer';
+ $('seek').max=END; const t=title; $('title').textContent=t; $('t2').textContent=t; document.title=t+' · Piano Trainer';
  playing=false; $('play').textContent='▶ Play'; secIdx=0; layoutKeys(); seek(0);
 }
 const isBlack=m=>[1,3,6,8,10].includes(m%12);
@@ -361,6 +388,59 @@ function draw(now){
  
 }
 
+// ---------- YouTube / audio -> notes (Spotify basic-pitch, runs in the browser) ----------
+let ytPlayer=null, ytId=null, rec=null, recChunks=[], capStream=null;
+const ytmsg=t=>$('ytmsg').textContent=t;
+const prog=f=>{ $('prog').style.display=f==null?'none':'block'; $('prog').firstChild.style.width=((f||0)*100)+'%'; };
+function ytIdFrom(u){ const m=String(u).match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{11})/); return m?m[1]:(/^[\w-]{11}$/.test(u)?u:null); }
+function loadScript(src){ return new Promise((ok,bad)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>bad(new Error('could not load '+src)); document.head.appendChild(s); }); }
+let ytApi=null; function ytReady(){ return ytApi||(ytApi=new Promise(ok=>{ window.onYouTubeIframeAPIReady=ok; loadScript('https://www.youtube.com/iframe_api'); })); }
+async function ytLoad(){ const id=ytIdFrom($('yturl').value.trim()); if(!id){ ytmsg('That does not look like a YouTube link.'); return; }
+ ytId=id; history.replaceState(null,'','?v='+id);
+ const cached=localStorage.getItem('pt:'+id);
+ if(cached){ const c=JSON.parse(cached); loadNotes(c.notes,c.title); ytmsg('Loaded your saved transcription.'); closeYt(); return; }
+ await ytReady(); $('player').style.display='block'; $('ytsteps').style.display='flex'; $('ythow').style.display='block';
+ if(ytPlayer){ ytPlayer.loadVideoById(id); ytPlayer.pauseVideo(); }
+ else ytPlayer=new YT.Player('player',{videoId:id,host:'https://www.youtube-nocookie.com',playerVars:{playsinline:1,rel:0},
+   events:{onStateChange:e=>{ if(e.data===0&&rec&&rec.state==='recording') stopCapture(); }, onError:e=>ytmsg('This video cannot be embedded. Open it in another tab, then press Listen and pick that tab.')}});
+ ytmsg('Now press Listen.'); }
+async function startCapture(){
+ try{ capStream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false},preferCurrentTab:true,selfBrowserSurface:'include',systemAudio:'include'}); }
+ catch(e){ ytmsg('Screen/tab sharing was cancelled or is not supported here. Use an audio file instead.'); return; }
+ const at=capStream.getAudioTracks(); if(!at.length){ capStream.getTracks().forEach(t=>t.stop()); ytmsg('No audio was shared. Tick "Also share tab audio" and try again.'); return; }
+ capStream.getVideoTracks().forEach(t=>t.stop());
+ recChunks=[]; rec=new MediaRecorder(new MediaStream(at)); rec.ondataavailable=e=>e.data.size&&recChunks.push(e.data);
+ rec.onstop=async()=>{ at.forEach(t=>t.stop()); const blob=new Blob(recChunks,{type:rec.mimeType}); await transcribe(await blob.arrayBuffer(), ytPlayer&&ytPlayer.getVideoData?ytPlayer.getVideoData().title:'YouTube song'); };
+ rec.start(1000); $('cap').disabled=true; $('capstop').disabled=false;
+ if(ytPlayer&&ytPlayer.seekTo){ ytPlayer.seekTo(0); ytPlayer.unMute(); ytPlayer.setVolume(100); ytPlayer.playVideo(); }
+ const t0=performance.now(); const tick=()=>{ if(rec&&rec.state==='recording'){ const s=(performance.now()-t0)/1000; ytmsg('Listening… '+Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')+'  (keep this tab open; press Stop to finish early)'); setTimeout(tick,500); } }; tick(); }
+function stopCapture(){ if(rec&&rec.state==='recording'){ rec.stop(); if(ytPlayer&&ytPlayer.pauseVideo) ytPlayer.pauseVideo(); } $('cap').disabled=false; $('capstop').disabled=true; }
+async function transcribe(buf,title){
+ try{ initAudio(); ytmsg('Decoding audio…'); prog(0.02);
+  const dec=await ac.decodeAudioData(buf.slice(0));
+  const SR=22050, off=new OfflineAudioContext(1,Math.ceil(dec.duration*SR),SR); const src=off.createBufferSource(); src.buffer=dec; src.connect(off.destination); src.start(); const res=await off.startRendering();
+  ytmsg('Loading the transcription model…'); if(!window.BP) await loadScript('vendor/basic-pitch/bp.js');
+  const bp=new BP.BasicPitch('vendor/basic-pitch/model.json'); const fr=[],on=[],ct=[];
+  ytmsg('Writing down the notes… (runs on your computer, nothing is uploaded)');
+  await bp.evaluateModel(res,(f,o,c)=>{fr.push(...f);on.push(...o);ct.push(...c);},p=>prog(0.05+0.9*p));
+  const ev=BP.noteFramesToTime(BP.outputToNotesPoly(fr,on,0.7,0.5,11,true,null,null,true));
+  const notes=ev.filter(n=>n.amplitude>0.4&&n.durationSeconds>0.06).map(n=>({s:n.startTimeSeconds,d:n.durationSeconds,m:n.pitchMidi,v:Math.round(Math.min(1,n.amplitude)*110)+10,grp:0}));
+  prog(null); if(!notes.length){ ytmsg('No clear notes found. Try a solo piano version.'); return; }
+  loadNotes(notes,title); try{ if(ytId) localStorage.setItem('pt:'+ytId,JSON.stringify({title,notes})); }catch(e){}
+  ytmsg('Done: '+notes.length+' notes.'); closeYt();
+ }catch(e){ prog(null); ytmsg('Transcription failed: '+e.message); console.error(e); } }
+function openYt(){ $('yt').style.display='flex'; $('help').style.display='none'; }
+function closeYt(){ $('yt').style.display='none'; }
+// ---------- MIDI export ----------
+function exportMidi(){ const TPQ=480, us=500000, tk=s=>Math.round(s*1e6/us*TPQ);
+ const vlq=n=>{ const b=[n&0x7f]; while(n>>=7) b.unshift((n&0x7f)|0x80); return b; };
+ const track=(h,ch)=>{ const ev=[]; N.filter(n=>n.h===h).forEach(n=>{ ev.push([tk(n.s),0x90|ch,n.m,Math.max(1,Math.min(127,n.v))]); ev.push([tk(n.s+n.d),0x80|ch,n.m,0]); });
+   ev.sort((a,b)=>a[0]-b[0]||(a[1]&0xf0)-(b[1]&0xf0)); let last=0; const out=[]; for(const e of ev){ out.push(...vlq(e[0]-last),e[1],e[2],e[3]); last=e[0]; } out.push(0,0xff,0x2f,0);
+   return [0x4d,0x54,0x72,0x6b,(out.length>>>24)&255,(out.length>>>16)&255,(out.length>>>8)&255,out.length&255,...out]; };
+ const t0=[0,0xff,0x51,3,(us>>16)&255,(us>>8)&255,us&255,0,0xff,0x2f,0], tr0=[0x4d,0x54,0x72,0x6b,0,0,0,t0.length,...t0];
+ const bytes=new Uint8Array([0x4d,0x54,0x68,0x64,0,0,0,6,0,1,0,3,(TPQ>>8)&255,TPQ&255,...tr0,...track('R',0),...track('L',1)]);
+ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([bytes],{type:'audio/midi'})); a.download=($('title').textContent||'song')+'.mid'; a.click(); }
+
 // ---------- UI ----------
 function toggle(){ initAudio(); playing=!playing; $('play').textContent=playing?'❚❚ Pause':'▶ Play'; if(playing&&T>=END-0.6) seek(0); }
 $('play').onclick=toggle;
@@ -378,7 +458,7 @@ $('sens').oninput=e=>{ sens=+e.target.value; };
 $('mic').onclick=()=>{ if(!micOn) startMic(); };
 $('hb').onclick=()=>$('help').style.display='block';
 $('help').onclick=()=>$('help').style.display='none';
-addEventListener('keydown',e=>{ if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox') return;
+addEventListener('keydown',e=>{ if(e.target.type==='text') return; if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox') return;
  if(e.code==='Space'){e.preventDefault();toggle();} if(e.code==='ArrowLeft') seek(T-3); if(e.code==='ArrowRight') seek(T+3); });
 // click / touch the on-screen keys
 function keyAt(x,y){ if(y<kbY) return null; for(let m=LO;m<=HI;m++){const k=keys[m]; if(k&&k.black&&x>=k.x&&x<=k.x+k.w&&y<=kbY+kbH*0.62) return m;} for(let m=LO;m<=HI;m++){const k=keys[m]; if(k&&!k.black&&x>=k.x&&x<=k.x+k.w) return m;} return null; }
@@ -390,11 +470,15 @@ if(navigator.requestMIDIAccess) navigator.requestMIDIAccess().then(acc=>{ const 
   if(acc.inputs.size) $('status').textContent='MIDI keyboard connected'; }).catch(()=>{});
 addEventListener('resize',resize); resize();
 $('open').onclick=()=>$('file').click();
-const readFile=f=>f&&f.arrayBuffer().then(b=>loadSong(b,f.name.replace(/\.midi?$/i,'')));
+$('ytb').onclick=openYt; $('ytclose').onclick=closeYt; $('ytload').onclick=ytLoad; $('yturl').onkeydown=e=>{ if(e.key==='Enter') ytLoad(); };
+$('cap').onclick=startCapture; $('capstop').onclick=stopCapture; $('dl').onclick=exportMidi;
+$('afile').onchange=e=>{ const f=e.target.files[0]; if(f){ ytId=null; f.arrayBuffer().then(b=>transcribe(b,f.name.replace(/\.[^.]+$/,''))); } };
+const readFile=f=>f&&f.arrayBuffer().then(b=>/\.midi?$/i.test(f.name)?loadSong(b,f.name.replace(/\.midi?$/i,'')):(openYt(),ytId=null,transcribe(b,f.name.replace(/\.[^.]+$/,''))));
 $('file').onchange=e=>readFile(e.target.files[0]);
 addEventListener('dragover',e=>{e.preventDefault();$('drop').style.display='flex'});
 addEventListener('dragleave',e=>{ if(!e.relatedTarget) $('drop').style.display='none'});
 addEventListener('drop',e=>{e.preventDefault();$('drop').style.display='none';readFile(e.dataTransfer.files[0])});
 const demoBuf=Uint8Array.from(atob(DEMO_B64),c=>c.charCodeAt(0)).buffer;
 loadSong(demoBuf,'Beethoven, Für Elise'); requestAnimationFrame(frame);
+{ const v=new URLSearchParams(location.search).get('v'); if(v){ $('yturl').value='https://youtu.be/'+v; openYt(); ytLoad(); } }
 </script></body></html>
