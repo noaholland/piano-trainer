@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Piano Trainer · learn any song from a MIDI file</title>
+<meta name="description" content="3D falling-notes piano trainer: listens to your piano, waits for the right note, shows which finger to use. Load any MIDI file.">
+<style>
+:root{--rh:#4fc3f7;--lh:#ffb74d;--bg:#0b0d12;--panel:#151923;--txt:#e7ecf3;--mut:#8a93a6}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1.3 -apple-system,system-ui,sans-serif;overflow:hidden}
+#wrap{display:flex;flex-direction:column;height:100%}
+canvas{flex:1;width:100%;display:block;touch-action:none}
+#bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:8px 12px;background:var(--panel);border-top:1px solid #222a38}
+#bar label{display:flex;gap:6px;align-items:center;color:var(--mut)}
+button,select{background:#232a39;color:var(--txt);border:1px solid #2f3a50;border-radius:8px;padding:6px 10px;font:inherit;cursor:pointer}
+button.on{background:#2b4c6b;border-color:#4fc3f7}
+#play{min-width:74px;font-weight:600}
+input[type=range]{accent-color:var(--rh)}
+#seek{flex:1 1 200px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+#status{color:var(--mut);min-width:120px}
+#help{position:absolute;top:10px;left:12px;right:12px;max-width:520px;background:#151923ee;border:1px solid #2f3a50;border-radius:12px;padding:12px 14px;font-size:13px}
+#help b{color:#fff}
+#drop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#0b0d12dd;border:3px dashed var(--rh);font-size:22px;z-index:9}
+#title{font-weight:600;color:#fff;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+a{color:var(--rh)}#help ol{margin:6px 0 0;padding-left:18px}#help li{margin:3px 0}
+</style></head><body>
+<div id="wrap">
+<canvas id="c"></canvas>
+<div id="bar">
+ <button id="open">📂 Open MIDI</button><input type="file" id="file" accept=".mid,.midi,audio/midi" hidden>
+ <span id="title"></span>
+ <button id="play">▶ Play</button>
+ <input id="seek" type="range" min="0" max="130" step="0.01" value="0">
+ <span id="time" style="color:var(--mut);min-width:84px">0:00 / 2:10</span>
+ <label>Section <select id="sec"></select></label>
+ <label><input type="checkbox" id="loop"> Loop section</label>
+ <label>Speed <input id="spd" type="range" min="0.25" max="1" step="0.05" value="0.6"><span id="spdv">60%</span></label>
+ <label>You play <select id="hand">
+   <option value="R" selected>Right hand</option><option value="L">Left hand</option><option value="B">Both hands</option><option value="none">Nothing (watch)</option></select></label>
+ <label><input type="checkbox" id="wait" checked> Wait for me</label>
+ <button id="mic">🎤 Listen to my piano</button>
+ <label>Mic sensitivity <input id="sens" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+ <label><input type="checkbox" id="other" checked> Play other hand aloud</label>
+ <label><input type="checkbox" id="fing" checked> Fingers</label>
+ <label>3D tilt <input id="tilt" type="range" min="0" max="1" step="0.01" value="0.65"></label>
+ <label><input type="checkbox" id="names" checked> Note names</label>
+ <span><span class="dot" style="background:var(--rh)"></span>Right <span class="dot" style="background:var(--lh);margin-left:8px"></span>Left</span>
+ <span id="status"></span>
+ <button id="hb">?</button>
+</div></div>
+<div id="help">
+<b>Piano Trainer</b>. Loaded: <b id="t2">Beethoven, Für Elise</b> (public domain). <b>📂 Open MIDI</b> or drag in any .mid file to learn your own song.<br>Blue = right hand, orange = left hand.
+The glowing brackets above the keys show where each hand needs to sit next.
+<ol>
+<li>Pick <b>Section 1</b>, tick <b>Loop</b>, speed 50%, <b>You play: Right hand</b>. Watch twice, then play along.</li>
+<li>Same section, <b>Left hand</b>. Then <b>Both</b>. Only then raise the speed.</li>
+<li><b>Wait for me</b> (on by default) stops at every note until you play the right one. Tap <b>🎤 Listen to my piano</b> so it hears your real piano, or plug in a MIDI keyboard (Chrome). Wrong notes flash red and it won't move on.</li>
+<li>The number on each note is the <b>finger</b>: 1 thumb, 2 index, 3 middle, 4 ring, 5 pinky. The hands in the top corners light up the finger you need next.</li>
+<li>Using the mic? Headphones help, otherwise it can hear its own left hand. If it misses notes, raise <b>Mic sensitivity</b>; if it moves on by itself, lower it.</li>
+<li>Space = play/pause · ←/→ = jump 3s · drag the tilt slider to 0 for a flat view.</li>
+</ol>
+<div style="margin-top:6px;color:var(--mut)">Tap anywhere to close. Runs entirely in your browser; nothing is uploaded. <a href="https://github.com/noaholland/piano-trainer" target="_blank">Source on GitHub</a></div>
+</div>
+<div id="drop">Drop a MIDI file to load it</div>
+<script>
+const DEMO_B64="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YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQSz5gkEsAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBEPmCQRAAAkEc+YJBHAACQSD6BQJBIAGCQQD5gkEAAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBIPmCQSAAAkEc+YJBHAACQRT6BQJBFAGCQRz5gkEcAAJBIPmCQSAAAkEo+YJBKAACQTD6CIJBMAACQQz5gkEMAAJBNPmCQTQAAkEw+YJBMAACQSj6CIJBKAACQQT5gkEEAAJBMPmCQTAAAkEo+YJBKAACQSD6CIJBIAACQQD5gkEAAAJBKPmCQSgAAkEg+YJBIAACQRz6BQJBHAGCQQD5gkEAAAJBMPmCQTACBQJBMPmCQTAAAkFg+YJBYAIFAkEs+YJBLAACQTD5gkEwAgUCQSz5gkEsAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBEPmCQRAAAkEc+YJBHAACQSD6BQJBIAGCQQD5gkEAAAJBMPmCQTAAAkEs+YJBLAACQTD5gkEwAAJBLPmCQSwAAkEw+YJBMAACQRz5gkEcAAJBKPmCQSgAAkEg+YJBIAACQRT6BQJBFAGCQPD5gkDwAAJBAPmCQQAAAkEU+YJBFAACQRz6BQJBHAGCQQD5gkEAAAJBIPmCQSAAAkEc+YJBHAACQRT6BQJBFAIMAkEA+AJBDPgCQRj4AkEk+hECQQAAAkEMAAJBJAACQRgAAkEo+AJBFPgCQQT6DAJBKAACQRQAAkEEAAJBJPgCQTD5gkEkAAJBMAACQSj4AkE0+YJBKAACQTQAAkEQ+AJBKPgCQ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";
+let N=[], END=1, SECS=[[0,1]], LO=48, HI=84;
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
+// ---------- MIDI parsing ----------
+function parseMidi(buf){
+ const d=new DataView(buf); let p=0;
+ const u8=()=>d.getUint8(p++), u16=()=>{const v=d.getUint16(p);p+=2;return v}, u32=()=>{const v=d.getUint32(p);p+=4;return v};
+ const str=n=>{let s='';for(let i=0;i<n;i++)s+=String.fromCharCode(u8());return s};
+ const vlq=()=>{let v=0,b;do{b=u8();v=(v<<7)|(b&0x7f)}while(b&0x80);return v};
+ if(str(4)!=='MThd') throw new Error('Not a MIDI file');
+ const hl=u32(), fmt=u16(), nt=u16(), div=u16(); p=8+hl;
+ if(div&0x8000) throw new Error('SMPTE-timed MIDI files are not supported');
+ const tempos=[], raw=[]; let name='';
+ for(let t=0;t<nt&&p<d.byteLength;t++){
+  const id=str(4), len=u32(), end=p+len; if(id!=='MTrk'){p=end;continue}
+  let tick=0, rs=0; const open={};
+  while(p<end){ tick+=vlq(); let st=d.getUint8(p);
+   if(st&0x80){p++; if(st<0xf0) rs=st;} else st=rs;
+   if(st===0xff){ const ty=u8(), l=vlq();
+     if(ty===0x51) tempos.push([tick,(d.getUint8(p)<<16)|(d.getUint8(p+1)<<8)|d.getUint8(p+2)]);
+     if(ty===0x03&&t===0&&!name&&l>0){ const s=new TextDecoder().decode(new Uint8Array(buf,p,l)).trim(); if(s&&!/^(piano|track|control|untitled)/i.test(s)) name=s; }
+     p+=l; continue; }
+   if(st===0xf0||st===0xf7){ p+=vlq(); continue; }
+   const c=st&0x0f, ty=st&0xf0; const a=u8(); const b=(ty===0xc0||ty===0xd0)?0:u8();
+   if(c===9) continue; // drums
+   const k=c*128+a;
+   if(ty===0x90&&b>0){ (open[k]=open[k]||[]).push([tick,b]); }
+   else if(ty===0x80||(ty===0x90&&b===0)){ const q=open[k]; if(q&&q.length){ const [s0,v]=q.shift(); raw.push({t0:s0,t1:tick,m:a,v,grp:t*16+c}); } }
+  }
+  p=end;
+ }
+ tempos.sort((a,b)=>a[0]-b[0]);
+ const t2s=tk=>{ let s=0,last=0,tp=500000; for(const [k,v] of tempos){ if(k>=tk) break; s+=(k-last)*tp/div/1e6; last=k; tp=v; } return s+(tk-last)*tp/div/1e6; };
+ return {notes:raw.map(n=>({s:t2s(n.t0),d:t2s(n.t1)-t2s(n.t0),m:n.m,v:n.v,grp:n.grp})), name};
+}
+// Split into hands: one track/channel per hand when the file has them, otherwise by pitch around middle C.
+function assignHands(notes){
+ const g={}; notes.forEach(n=>(g[n.grp]=g[n.grp]||[]).push(n.m));
+ const groups=Object.keys(g).map(k=>({k:+k,mean:g[k].reduce((a,b)=>a+b,0)/g[k].length,n:g[k].length})).filter(x=>x.n>0);
+ if(groups.length>=2){ groups.sort((a,b)=>b.mean-a.mean); const hand={}; hand[groups[0].k]='R'; hand[groups[groups.length-1].k]='L';
+   groups.slice(1,-1).forEach(x=>hand[x.k]=x.mean>=60?'R':'L'); notes.forEach(n=>n.h=hand[n.grp]); }
+ else { // single part: split each chord at the biggest gap near middle C
+   notes.forEach(n=>n.h=n.m>=60?'R':'L'); }
+}
+
+// ---------- fingering: Viterbi over chords with Parncutt et al. (1997) stretch limits ----------
+const PT={'1,2':[-5,-3,1,5,8,10],'1,3':[-4,-2,3,7,10,12],'1,4':[-3,-1,5,9,12,14],'1,5':[-1,1,7,10,13,15],'2,3':[1,1,1,2,3,5],'2,4':[1,1,3,4,5,7],'2,5':[2,2,5,6,8,10],'3,4':[1,1,1,2,2,4],'3,5':[1,1,3,4,5,7],'4,5':[1,1,1,2,3,5]};
+const BLK=new Set([1,3,6,8,10]);
+function pairCost(f1,p1,f2,p2,hand,gap){ let d=p2-p1; if(hand==='L') d=-d;
+ if(f1===f2) return d===0?0:(4+Math.abs(d)*0.3)/(1+gap);
+ const a=Math.min(f1,f2), b=Math.max(f1,f2); if(f1>f2) d=-d; const [mnp,mnc,mnr,mxr,mxc,mxp]=PT[a+','+b]; let c=0;
+ if(d<mnc) c+=2*(mnc-d); if(d>mxc) c+=2*(d-mxc); if(d<mnr) c+=mnr-d; if(d>mxr) c+=d-mxr;
+ if(d<mnp||d>mxp){ c+=6+0.5*Math.max(mnp-d,d-mxp); c/=(1+3*gap); }
+ if(d<0&&a!==1) c+=4; return c; }
+const keyCost=(f,p)=>(BLK.has(p%12)?(f===1?1.5:f===5?0.7:0):0)+(f===4?0.3:0);
+function combos(k){ const out=[]; const rec=(st,cur)=>{ if(cur.length===k){out.push(cur.slice());return} for(let f=st;f<=5;f++){cur.push(f);rec(f+1,cur);cur.pop()} }; rec(1,[]); return out; }
+function fingerHand(ns,hand){
+ const ch=[]; ns.slice().sort((a,b)=>a.s-b.s||a.m-b.m).forEach(n=>{ const l=ch[ch.length-1]; if(l&&n.s-l.s<0.045) l.ns.push(n); else ch.push({s:n.s,ns:[n]}); });
+ if(!ch.length) return;
+ for(const c of ch){ c.ns.sort((a,b)=>a.m-b.m); if(c.ns.length>5) c.ns=[c.ns[0],...c.ns.slice(-4)]; c.p=c.ns.map(n=>n.m); c.end=Math.max(...c.ns.map(n=>n.s+n.d));
+   c.opts=combos(c.p.length).map(cb=>{ const fs=hand==='R'?cb:cb.slice().reverse(); let k=0;
+     for(let i=0;i<fs.length-1;i++) k+=0.5*pairCost(fs[i],c.p[i],fs[i+1],c.p[i+1],hand,0);
+     fs.forEach((f,i)=>k+=keyCost(f,c.p[i])); return {fs,k}; }); }
+ let prev=ch[0].opts.map(o=>({v:o.k,j:-1})); const back=[prev];
+ for(let i=1;i<ch.length;i++){ const A=ch[i-1],B=ch[i], gap=Math.max(0,B.s-A.end), ov=A.end>B.s+0.06;
+   const cur=B.opts.map(ob=>{ let best=Infinity,arg=0;
+     A.opts.forEach((oa,j)=>{ let t=0; for(let x=0;x<oa.fs.length;x++) for(let y=0;y<ob.fs.length;y++){ t+=pairCost(oa.fs[x],A.p[x],ob.fs[y],B.p[y],hand,gap); }
+       t/=oa.fs.length*ob.fs.length;
+       if(ov) for(let x=0;x<oa.fs.length;x++) for(let y=0;y<ob.fs.length;y++) if(oa.fs[x]===ob.fs[y]&&A.p[x]!==B.p[y]) t+=5;
+       const v=prev[j].v+t+ob.k; if(v<best){best=v;arg=j} });
+     return {v:best,j:arg}; });
+   prev=cur; back.push(cur); }
+ let j=prev.reduce((bi,x,i,a)=>x.v<a[bi].v?i:bi,0);
+ for(let i=ch.length-1;i>=0;i--){ ch[i].opts[j].fs.forEach((f,q)=>ch[i].ns[q].f=f); j=back[i][j].j; }
+}
+function autoSections(){ const out=[]; let a=0; const target=Math.max(12,Math.min(25,END/8));
+ while(a<END-1){ let b=a+target; if(b>=END-target*0.4){ out.push([a,END]); break; }
+   // move the cut to the biggest gap between note starts within +/-4s
+   let bestB=b,bestGap=0; for(let i=1;i<N.length;i++){ const t=N[i].s; if(t<b-4||t>b+4) continue; const g=t-N[i-1].s; if(g>bestGap){bestGap=g;bestB=t-0.05;} }
+   out.push([a,bestB]); a=bestB; }
+ return out.length?out:[[0,END]]; }
+function loadSong(buf,title){
+ let parsed; try{ parsed=parseMidi(buf); }catch(e){ alert('Could not read that file: '+e.message); return; }
+ const notes=parsed.notes.filter(n=>n.m>=21&&n.m<=108);
+ if(!notes.length){ alert('No piano notes found in that file.'); return; }
+ const t0=Math.min(...notes.map(n=>n.s)); notes.forEach(n=>{n.s=+(n.s-t0+0.6).toFixed(4); n.d=Math.max(n.d,0.08); n.f=0;});
+ assignHands(notes); fingerHand(notes.filter(n=>n.h==='R'),'R'); fingerHand(notes.filter(n=>n.h==='L'),'L');
+ notes.sort((a,b)=>a.s-b.s||a.m-b.m); notes.forEach((n,i)=>n.i=i);
+ N=notes; END=Math.max(...N.map(n=>n.s+n.d))+0.5; LO=Math.min(...N.map(n=>n.m))-2; HI=Math.max(...N.map(n=>n.m))+2;
+ SECS=autoSections();
+ const sel=$('sec'); sel.innerHTML=''; SECS.forEach(([a],i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=`${i+1}  (${Math.floor(a/60)}:${String(Math.floor(a%60)).padStart(2,'0')})`; sel.appendChild(o); });
+ $('seek').max=END; const t=parsed.name||title; $('title').textContent=t; $('t2').textContent=t; document.title=t+' · Piano Trainer';
+ playing=false; $('play').textContent='▶ Play'; secIdx=0; layoutKeys(); seek(0);
+}
+const isBlack=m=>[1,3,6,8,10].includes(m%12);
+const nm=m=>NAMES[m%12]+(Math.floor(m/12)-1);
+
+// ---------- audio ----------
+let ac,master,rev;
+function initAudio(){ if(ac) return; ac=new (window.AudioContext||window.webkitAudioContext)();
+ master=ac.createGain(); master.gain.value=0.8;
+ const comp=ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+ rev=ac.createConvolver(); const len=ac.sampleRate*2.2, b=ac.createBuffer(2,len,ac.sampleRate);
+ for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3)}
+ rev.buffer=b; const rg=ac.createGain(); rg.gain.value=0.22; rev.connect(rg); rg.connect(comp);
+}
+function playNote(m,dur,vel){ if(!ac) return; const t=ac.currentTime, f=440*Math.pow(2,(m-69)/12);
+ const g=ac.createGain(), lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=Math.min(9000,f*6+800);
+ const amp=(0.10+vel/127*0.30)*(m<48?1.15:1)*(m>84?0.7:1);
+ const decay=Math.max(0.35,2.6-(m-40)*0.03);
+ g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(amp,t+0.006); g.gain.setTargetAtTime(amp*0.25,t+0.01,decay*0.35);
+ const off=t+Math.max(dur,0.12); g.gain.setTargetAtTime(0,off,0.18);
+ [[1,'triangle',1],[2,'sine',0.35],[3,'sine',0.12],[4,'sine',0.05]].forEach(([k,type,a])=>{
+   const o=ac.createOscillator(); o.type=type; o.frequency.value=f*k*(1+0.0004*k*k); const og=ac.createGain(); og.gain.value=a;
+   o.connect(og); og.connect(lp); o.start(t); o.stop(off+1.2);});
+ lp.connect(g); g.connect(master); g.connect(rev);
+ flash[m]={t:performance.now(),h:null};
+}
+
+// ---------- state ----------
+let T=0, playing=false, speed=0.6, tilt=0.65, you='R', waitMode=true, showNames=true, showFing=true, otherAloud=true, loop=false, secIdx=0;
+let micOn=false, an=null, fbuf=null, sens=0.5, minSeen={}, waitKey=null, heard='', wrongFx=[], msg='', msgT=0;
+let nextIdx=0, waiting=null; const held=new Set(); const flash={}; const hitFx=[];
+const $=id=>document.getElementById(id);
+const cv=$('c'), cx=cv.getContext('2d'); let W,H,DPR;
+function resize(){DPR=Math.min(2,devicePixelRatio||1); W=cv.clientWidth; H=cv.clientHeight; cv.width=W*DPR; cv.height=H*DPR; cx.setTransform(DPR,0,0,DPR,0,0); layoutKeys()}
+// keyboard layout
+let keys=[], kbH, kbY, whiteW;
+function layoutKeys(){ keys=[]; let whites=[]; for(let m=LO;m<=HI;m++) if(!isBlack(m)) whites.push(m);
+ whiteW=W/whites.length; kbH=Math.min(150,Math.max(80,H*0.2)); kbY=H-kbH;
+ const pos={}; whites.forEach((m,i)=>pos[m]={x:i*whiteW,w:whiteW,black:false});
+ for(let m=LO;m<=HI;m++) if(isBlack(m)){ const l=pos[m-1]; if(l) pos[m]={x:l.x+whiteW*0.68,w:whiteW*0.62,black:true}; }
+ for(let m=LO;m<=HI;m++) if(pos[m]) keys[m]=pos[m];
+}
+// perspective: d = pixels "into" the screen above the hit line
+function P(x,d){ const p=tilt/(kbY*0.9+1); const s=1/(1+d*p); return [W/2+(x-W/2)*s, kbY-d*s, s]; }
+const PPS=()=>Math.max(120,kbY*0.38); // px per second of song time at the hit line
+
+function chordsFor(){ // groups of notes the user must play
+ const list=N.filter(n=>you==='B'||n.h===you); const out=[];
+ for(const n of list){ const last=out[out.length-1]; if(last&&n.s-last.s<0.04){ last.ms.push(n.m); last.ns.push(n);} else out.push({s:n.s,ms:[n.m],ns:[n]}); }
+ return out; }
+let chords=[], chordIdx=0, chordHits=new Set();
+function resetCursor(){ nextIdx=N.findIndex(n=>n.s>=T-1e-6); if(nextIdx<0) nextIdx=N.length;
+ chords=you==='none'?[]:chordsFor(); chordIdx=chords.findIndex(c=>c.s>=T-1e-6); if(chordIdx<0) chordIdx=chords.length; chordHits.clear(); waiting=null; }
+function seek(t){ T=Math.max(0,Math.min(END,t)); resetCursor(); }
+
+// ---------- loop ----------
+let last=performance.now();
+function frame(now){ const dt=Math.min(0.05,(now-last)/1000); last=now;
+ if(playing){
+   let nt=T+dt*speed;
+   if(waitMode && you!=='none' && chordIdx<chords.length && nt>=chords[chordIdx].s){ nt=chords[chordIdx].s; waiting=chords[chordIdx]; }
+   // trigger notes
+   while(nextIdx<N.length && N[nextIdx].s<=nt){ const n=N[nextIdx++]; const mine=you==='B'||n.h===you;
+     if(!mine && (otherAloud||you==='none')) playNote(n.m,n.d/speed,n.v); flash[n.m]={t:now,h:n.h}; hitFx.push({m:n.m,h:n.h,t:now}); }
+   if(!waitMode) while(chordIdx<chords.length && chords[chordIdx].s<=nt) chordIdx++;
+   T=nt;
+   if(loop){ const [a,b]=SECS[secIdx]; if(T>=b) seek(a); }
+   if(T>=END){ playing=false; $('play').textContent='▶ Play'; }
+ }
+ listen(); draw(now); requestAnimationFrame(frame);
+}
+function fname(n){ return n.f?['','thumb','index','middle','ring','pinky'][n.f]+' ('+n.f+')':''; }
+function keyDown(m,fromMic){ initAudio(); if(!fromMic){ held.add(m); playNote(m,0.6,70); }
+ if(!waiting) return;
+ if(waiting.ms.includes(m)){ chordHits.add(m); if(waiting.ms.every(x=>chordHits.has(x))){ chordIdx++; chordHits.clear(); waiting=null; say('✓'); } }
+ else if(!fromMic){ wrongFx.push({m,t:performance.now()}); const need=waiting.ns.filter(n=>!chordHits.has(n.m)).map(n=>nm(n.m)+' with '+fname(n)).join(' + '); say('✗ '+nm(m)+'. Need '+need); } }
+function say(t){ msg=t; msgT=performance.now(); }
+function keyUp(m){ held.delete(m); }
+
+// ---------- microphone listening ----------
+async function startMic(){ initAudio(); try{
+  const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:false}});
+  const src=ac.createMediaStreamSource(st); an=ac.createAnalyser(); an.fftSize=16384; an.smoothingTimeConstant=0; src.connect(an);
+  fbuf=new Float32Array(an.frequencyBinCount); micOn=true; $('mic').classList.add('on'); $('mic').textContent='🎤 Listening'; say('Listening. Play the glowing key.');
+ }catch(e){ say('Mic blocked: '+e.message); } }
+const lin=db=>Math.pow(10,db/20);
+function magAt(f){ const bin=f/(ac.sampleRate/an.fftSize); const b=Math.round(bin); let mx=-300; for(let k=b-1;k<=b+1;k++) if(k>0&&k<fbuf.length) mx=Math.max(mx,fbuf[k]); return lin(mx); }
+function salience(m){ const f=440*Math.pow(2,(m-69)/12); const w=[1,0.8,0.5]; let s=0, fl=0;
+ for(let h=1;h<=3;h++){ s+=w[h-1]*magAt(f*h); fl+=w[h-1]*(magAt(f*h*Math.pow(2,1.5/12))+magAt(f*h*Math.pow(2,-1.5/12))+magAt(f*h*Math.pow(2,2.5/12))+magAt(f*h*Math.pow(2,-2.5/12)))/4; }
+ const sub=magAt(f/2), fund=magAt(f); // octave guard: a lower note's 2nd harmonic is not this note
+ return {s, ratio:s/(fl+1e-9), octaveLow: sub>fund*0.8}; }
+function listen(){ if(!micOn) return; an.getFloatFrequencyData(fbuf);
+ // rough "what I hear" meter: loudest peak 50 Hz - 4.2 kHz
+ const bw=ac.sampleRate/an.fftSize; let best=-300,bi=0; for(let k=Math.floor(50/bw);k<4200/bw;k++) if(fbuf[k]>best){best=fbuf[k];bi=k;}
+ heard=best>-75? nm(Math.round(69+12*Math.log2(bi*bw/440))) : '';
+ if(!waiting){ waitKey=null; return; }
+ if(waitKey!==waiting){ waitKey=waiting; minSeen={}; }
+ const rise=4.5-3*sens, ratioNeed=5-3*sens, floor=lin(-62-16*sens);
+ for(const m of waiting.ms){ if(chordHits.has(m)) continue; const {s,ratio,octaveLow}=salience(m); if(octaveLow && !waiting.ms.includes(m-12)) { minSeen[m]=Math.min(minSeen[m]??s,s); continue; }
+   minSeen[m]=Math.min(minSeen[m]??s, s);
+   if(s>floor && ratio>ratioNeed && s>minSeen[m]*rise) keyDown(m,true); }
+}
+
+// ---------- hand diagram ----------
+function drawHand(x,y,sz,h,active){ // active: {finger: noteName}
+ const R=h==='R'; const fx=[0.02,0.25,0.45,0.65,0.84], fh=[0.42,0.78,0.88,0.8,0.62], fw=0.17;
+ cx.save(); cx.translate(x,y+sz*0.3+14);
+ cx.fillStyle='rgba(255,255,255,0.08)'; cx.strokeStyle='rgba(255,255,255,0.25)'; cx.lineWidth=1.5;
+ cx.beginPath(); cx.roundRect(sz*0.18,sz*0.55,sz*0.82,sz*0.5,sz*0.12); cx.fill(); cx.stroke();
+ for(let f=1;f<=5;f++){ const i=f-1; const px=R?fx[i]*sz:(1.02-fx[i]-fw)*sz+0.16*sz*0, w=fw*sz, hh=fh[i]*sz;
+   const top=(f===1?0.62:0.62)*sz-hh+ (f===1?0.32*sz:0); const on=active[f]!=null;
+   cx.fillStyle=on?col(h,false,1):'rgba(255,255,255,0.10)'; if(on){cx.shadowColor=col(h,false,1);cx.shadowBlur=16;}
+   cx.beginPath(); cx.roundRect(px+(R?0:0.0),top,w,hh,w/2); cx.fill(); cx.stroke(); cx.shadowBlur=0;
+   cx.fillStyle=on?'#000':'rgba(255,255,255,0.55)'; cx.font=`700 ${sz*0.13}px system-ui`; cx.textAlign='center'; cx.fillText(f,px+w/2,top+sz*0.16);
+   if(on){ cx.fillStyle='#fff'; cx.font=`600 ${sz*0.12}px system-ui`; cx.fillText(active[f],px+w/2,top-5); } }
+ cx.fillStyle=col(h,false,1); cx.font=`700 ${sz*0.12}px system-ui`; cx.textAlign='center'; cx.fillText(R?'RIGHT':'LEFT',sz*0.59,sz*0.92); cx.textAlign='left';
+ cx.restore(); }
+function nextFingers(h){ // the next chord for this hand at/after T
+ if(waiting){ const ns=waiting.ns.filter(n=>n.h===h); if(ns.length){ const a={}; ns.forEach(n=>a[n.f]=nm(n.m)); return a; } }
+ let first=null; for(const n of N){ if(n.h!==h) continue; if(n.s>=T-0.01){ first=n; break; } }
+ const a={}; if(!first) return a; for(const n of N){ if(n.h===h&&Math.abs(n.s-first.s)<0.04) a[n.f]=nm(n.m); if(n.s>first.s+0.1) break; } return a; }
+
+// ---------- draw ----------
+function rr(pts,fill,stroke){ cx.beginPath(); cx.moveTo(...pts[0]); for(let i=1;i<pts.length;i++) cx.lineTo(...pts[i]); cx.closePath(); cx.fillStyle=fill; cx.fill(); if(stroke){cx.strokeStyle=stroke;cx.lineWidth=1;cx.stroke();} }
+function col(h,black,a=1){ const c=h==='R'?(black?[30,136,229]:[79,195,247]):(black?[239,108,0]:[255,183,77]); return `rgba(${c},${a})`; }
+function draw(now){
+ cx.clearRect(0,0,W,H);
+ // background floor
+ const g=cx.createLinearGradient(0,0,0,kbY); g.addColorStop(0,'#05060a'); g.addColorStop(1,'#121826'); cx.fillStyle=g; cx.fillRect(0,0,W,kbY);
+ const pps=PPS(), ahead=tilt>0.05?10:kbY/pps+0.2;
+ // lane lines at each C and F
+ cx.lineWidth=1;
+ for(let m=LO;m<=HI;m++){ if(m%12!==0&&m%12!==5) continue; const k=keys[m]; if(!k) continue;
+   const a=P(k.x,0), b=P(k.x,ahead*pps); cx.strokeStyle=m%12===0?'rgba(255,255,255,0.10)':'rgba(255,255,255,0.04)'; cx.beginPath(); cx.moveTo(a[0],a[1]); cx.lineTo(b[0],b[1]); cx.stroke(); }
+ // beat-ish time lines every second
+ for(let s=Math.ceil(T);s<T+ahead;s++){ const d=(s-T)*pps, a=P(0,d), b=P(W,d); cx.strokeStyle='rgba(255,255,255,0.05)'; cx.beginPath(); cx.moveTo(a[0],a[1]); cx.lineTo(b[0],b[1]); cx.stroke(); }
+ // section labels
+ SECS.forEach(([a],i)=>{ if(a>T&&a<T+ahead){ const p=P(8,(a-T)*pps); cx.fillStyle='rgba(255,255,255,0.35)'; cx.font=`${Math.max(9,13*p[2])}px system-ui`; cx.fillText('Section '+(i+1),p[0],p[1]-3); const q=P(W,(a-T)*pps); cx.strokeStyle='rgba(255,255,255,0.18)'; cx.beginPath(); cx.moveTo(p[0],p[1]); cx.lineTo(q[0],q[1]); cx.stroke(); }});
+ // notes (far first)
+ const vis=[]; for(const n of N){ if(n.s>T+ahead) break; if(n.s+n.d<T-0.02) continue; vis.push(n); }
+ vis.sort((a,b)=>b.s-a.s);
+ for(const n of vis){ const k=keys[n.m]; if(!k) continue; const pad=k.black?0.5:1.5;
+   const d0=Math.max(0,(n.s-T)*pps), d1=(n.s+n.d-T)*pps; if(d1<=0) continue;
+   const x0=k.x+pad, x1=k.x+k.w-pad;
+   const p00=P(x0,d0),p10=P(x1,d0),p11=P(x1,d1),p01=P(x0,d1);
+   const active=n.s<=T; const dim=(you!=='none'&&!(you==='B'||n.h===you))?0.45:1;
+   if(active){ cx.shadowColor=col(n.h,false,1); cx.shadowBlur=18; }
+   // side face for 3D depth
+   if(tilt>0.05){ const th=6*p00[2]; rr([[p00[0],p00[1]],[p10[0],p10[1]],[p10[0],p10[1]+th],[p00[0],p00[1]+th]],col(n.h,true,0.8*dim)); }
+   rr([p00,p10,p11,p01].map(p=>[p[0],p[1]]),col(n.h,k.black,(active?1:0.88)*dim),'rgba(0,0,0,0.35)');
+   cx.shadowBlur=0;
+   { const w=p10[0]-p00[0], hgt=p00[1]-p01[1], mx=(p00[0]+p10[0])/2;
+     if(showFing && n.f && w>6){ const r=Math.max(5,Math.min(10,w*0.48)); const cy=p00[1]-r-2;
+       cx.fillStyle='rgba(10,12,18,0.85)'; cx.beginPath(); cx.arc(mx,cy,r,0,7); cx.fill();
+       cx.fillStyle='#fff'; cx.font=`800 ${r*1.3}px system-ui`; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText(n.f,mx,cy+0.5); cx.textBaseline='alphabetic';
+       if(showNames && hgt>r*2+16 && w>9){ cx.fillStyle='rgba(0,0,0,0.75)'; cx.font=`600 ${Math.min(11,w*0.5)}px system-ui`; cx.fillText(NAMES[n.m%12],mx,cy-r-4); }
+       cx.textAlign='left'; }
+     else if(showNames && w>9 && hgt>10){ cx.fillStyle='rgba(0,0,0,0.75)'; cx.font=`600 ${Math.min(12,w*0.55)}px system-ui`; cx.textAlign='center'; cx.fillText(NAMES[n.m%12],mx,p00[1]-4); cx.textAlign='left'; } }
+ }
+ // hand position brackets: span of each hand's notes in the next ~1.2s
+ for(const h of ['L','R']){ const win=N.filter(n=>n.h===h&&n.s+n.d>T&&n.s<T+1.2*Math.max(0.6,speed)); if(!win.length) continue;
+   const lo=Math.min(...win.map(n=>n.m)), hi=Math.max(...win.map(n=>n.m)); const a=keys[lo],b=keys[hi]; if(!a||!b) continue;
+   const x0=a.x-2, x1=b.x+b.w+2, y=kbY-16; cx.fillStyle=col(h,false,0.16); cx.strokeStyle=col(h,false,0.9); cx.lineWidth=2;
+   cx.beginPath(); cx.roundRect(x0,y,x1-x0,14,6); cx.fill(); cx.stroke();
+   cx.fillStyle=col(h,false,1); cx.font='700 10px system-ui'; cx.textAlign='center'; cx.fillText(h==='L'?'LEFT HAND':'RIGHT HAND',(x0+x1)/2,y-4); cx.textAlign='left'; }
+ // hit line
+ cx.fillStyle='rgba(255,255,255,0.25)'; cx.fillRect(0,kbY-1,W,2);
+ // keyboard
+ const sounding={}; for(const n of N){ if(n.s>T) break; if(n.s+n.d>=T) sounding[n.m]=n.h; }
+ const want=waiting?new Set(waiting.ms.filter(m=>!chordHits.has(m))):new Set();
+ const drawKey=(m)=>{ const k=keys[m]; const h=k.black?kbH*0.62:kbH; let f=k.black?'#15171c':'#f4f4f2';
+   if(sounding[m]) f=col(sounding[m],k.black,1); if(held.has(m)) f=k.black?'#7e57c2':'#b39ddb';
+   cx.fillStyle=f; cx.beginPath(); cx.roundRect(k.x+(k.black?0:0.5),kbY,k.w-(k.black?0:1),h,[0,0,4,4]); cx.fill();
+   if(!k.black){ cx.fillStyle='rgba(0,0,0,0.12)'; cx.fillRect(k.x+k.w-1,kbY,1,h); }
+   else { cx.fillStyle='rgba(255,255,255,0.12)'; cx.fillRect(k.x+2,kbY+h-6,k.w-4,3); }
+   if(want.has(m)){ const p=0.5+0.5*Math.sin(now/120); cx.strokeStyle=`rgba(255,235,59,${0.5+0.5*p})`; cx.lineWidth=3; cx.strokeRect(k.x+2,kbY+2,k.w-4,h-4); }
+   const wf=wrongFx.find(w=>w.m===m&&now-w.t<500); if(wf){ cx.fillStyle=`rgba(244,67,54,${0.8*(1-(now-wf.t)/500)})`; cx.fillRect(k.x+1,kbY,k.w-2,h); }
+   if(!k.black && (m%12===0 || (showNames&&whiteW>16))){ cx.fillStyle=sounding[m]?'#000':'#888'; cx.font=`${m%12===0?600:400} ${Math.min(11,whiteW*0.5)}px system-ui`; cx.textAlign='center'; cx.fillText(m%12===0?nm(m):NAMES[m%12],k.x+k.w/2,kbY+h-8); cx.textAlign='left'; }
+ };
+ for(let m=LO;m<=HI;m++) if(keys[m]&&!keys[m].black) drawKey(m);
+ for(let m=LO;m<=HI;m++) if(keys[m]&&keys[m].black) drawKey(m);
+ // finger bubbles over the keys you must play now
+ if(waiting) for(const n of waiting.ns){ if(chordHits.has(n.m)) continue; const k=keys[n.m]; if(!k) continue; const r=Math.max(11,Math.min(18,whiteW*0.9)), x=k.x+k.w/2, y=kbY-r-24;
+   cx.fillStyle=col(n.h,false,1); cx.shadowColor='#ffeb3b'; cx.shadowBlur=14; cx.beginPath(); cx.arc(x,y,r,0,7); cx.fill(); cx.shadowBlur=0;
+   cx.fillStyle='#000'; cx.font=`800 ${r*1.2}px system-ui`; cx.textAlign='center'; cx.textBaseline='middle'; cx.fillText(n.f,x,y+1); cx.textBaseline='alphabetic';
+   cx.fillStyle='#fff'; cx.font='600 11px system-ui'; cx.fillText(nm(n.m),x,y-r-4); cx.textAlign='left'; }
+ // hand diagrams
+ const hs=Math.max(70,Math.min(120,W*0.11));
+ if(you!=='R') drawHand(10,10,hs,'L',nextFingers('L')); if(you!=='L') drawHand(W-hs-14,10,hs,'R',nextFingers('R'));
+ if(you==='R') drawHand(10,10,hs*0.7,'L',nextFingers('L')); if(you==='L') drawHand(W-hs*0.7-14,10,hs*0.7,'R',nextFingers('R'));
+ // messages
+ cx.textAlign='center'; cx.font='600 15px system-ui';
+ if(waiting){ cx.fillStyle='#ffeb3b'; cx.fillText('Play '+waiting.ns.filter(n=>!chordHits.has(n.m)).map(n=>nm(n.m)+' · '+(n.h==='R'?'right':'left')+' '+fname(n)).join('  +  '),W/2,28); }
+ if(msg && now-msgT<1800){ cx.fillStyle=msg[0]==='✗'?'#ff6b6b':'#9be29b'; cx.fillText(msg,W/2,52); }
+ if(micOn){ cx.fillStyle='rgba(255,255,255,0.5)'; cx.font='12px system-ui'; cx.fillText('🎤 hearing: '+(heard||'…'),W/2,72); }
+ cx.textAlign='left';
+ // hit sparks
+ for(let i=hitFx.length-1;i>=0;i--){ const f=hitFx[i], age=(now-f.t)/350; if(age>1){hitFx.splice(i,1);continue;} const k=keys[f.m]; if(!k) continue;
+   cx.fillStyle=col(f.h,false,0.6*(1-age)); cx.beginPath(); cx.ellipse(k.x+k.w/2,kbY,k.w*(0.6+age*1.4),6+age*10,0,0,Math.PI*2); cx.fill(); }
+ // status
+ const mm=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+ $('time').textContent=mm(T)+' / '+mm(END); if(document.activeElement!==$('seek')) $('seek').value=T;
+ const si=SECS.findIndex(([a,b])=>T>=a&&T<b); if(!loop&&si>=0&&$('sec').value!=si){ $('sec').value=si; secIdx=si; }
+ 
+}
+
+// ---------- UI ----------
+function toggle(){ initAudio(); playing=!playing; $('play').textContent=playing?'❚❚ Pause':'▶ Play'; if(playing&&T>=END-0.6) seek(0); }
+$('play').onclick=toggle;
+$('seek').oninput=e=>seek(+e.target.value);
+$('sec').onchange=e=>{ secIdx=+e.target.value; seek(SECS[secIdx][0]); };
+$('loop').onchange=e=>{ loop=e.target.checked; secIdx=+$('sec').value; };
+$('spd').oninput=e=>{ speed=+e.target.value; $('spdv').textContent=Math.round(speed*100)+'%'; };
+$('hand').onchange=e=>{ you=e.target.value; resetCursor(); };
+$('wait').onchange=e=>{ waitMode=e.target.checked; resetCursor(); };
+$('tilt').oninput=e=>{ tilt=+e.target.value; };
+$('names').onchange=e=>{ showNames=e.target.checked; };
+$('fing').onchange=e=>{ showFing=e.target.checked; };
+$('other').onchange=e=>{ otherAloud=e.target.checked; };
+$('sens').oninput=e=>{ sens=+e.target.value; };
+$('mic').onclick=()=>{ if(!micOn) startMic(); };
+$('hb').onclick=()=>$('help').style.display='block';
+$('help').onclick=()=>$('help').style.display='none';
+addEventListener('keydown',e=>{ if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT'&&e.target.type!=='range'&&e.target.type!=='checkbox') return;
+ if(e.code==='Space'){e.preventDefault();toggle();} if(e.code==='ArrowLeft') seek(T-3); if(e.code==='ArrowRight') seek(T+3); });
+// click / touch the on-screen keys
+function keyAt(x,y){ if(y<kbY) return null; for(let m=LO;m<=HI;m++){const k=keys[m]; if(k&&k.black&&x>=k.x&&x<=k.x+k.w&&y<=kbY+kbH*0.62) return m;} for(let m=LO;m<=HI;m++){const k=keys[m]; if(k&&!k.black&&x>=k.x&&x<=k.x+k.w) return m;} return null; }
+const ptr={}; cv.addEventListener('pointerdown',e=>{ $('help').style.display='none'; const r=cv.getBoundingClientRect(); const m=keyAt(e.clientX-r.left,e.clientY-r.top); if(m!=null){ptr[e.pointerId]=m; keyDown(m);} });
+addEventListener('pointerup',e=>{ if(ptr[e.pointerId]!=null){ keyUp(ptr[e.pointerId]); delete ptr[e.pointerId]; } });
+// MIDI keyboard
+if(navigator.requestMIDIAccess) navigator.requestMIDIAccess().then(acc=>{ const hook=()=>acc.inputs.forEach(inp=>inp.onmidimessage=ev=>{ const [st,n,v]=ev.data; const c=st&0xf0;
+  if(c===0x90&&v>0) keyDown(n); else if(c===0x80||(c===0x90&&v===0)) keyUp(n); }); hook(); acc.onstatechange=hook;
+  if(acc.inputs.size) $('status').textContent='MIDI keyboard connected'; }).catch(()=>{});
+addEventListener('resize',resize); resize();
+$('open').onclick=()=>$('file').click();
+const readFile=f=>f&&f.arrayBuffer().then(b=>loadSong(b,f.name.replace(/\.midi?$/i,'')));
+$('file').onchange=e=>readFile(e.target.files[0]);
+addEventListener('dragover',e=>{e.preventDefault();$('drop').style.display='flex'});
+addEventListener('dragleave',e=>{ if(!e.relatedTarget) $('drop').style.display='none'});
+addEventListener('drop',e=>{e.preventDefault();$('drop').style.display='none';readFile(e.dataTransfer.files[0])});
+const demoBuf=Uint8Array.from(atob(DEMO_B64),c=>c.charCodeAt(0)).buffer;
+loadSong(demoBuf,'Beethoven, Für Elise'); requestAnimationFrame(frame);
+</script></body></html>
